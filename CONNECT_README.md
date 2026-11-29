@@ -109,9 +109,9 @@ Potential entities:
 - Hashtag
 - PostHashtag
 
-## 5. Proposed API Contract
+## 5. API Contract
 
-The Spring Boot scaffold has no feature endpoints yet. This section is the proposed contract for the roadmap. Implement and test one phase at a time, then update this section to reflect the routes that actually ship.
+Registration, login, logout, and profile management are implemented. Phases 3–8 describe planned endpoints.
 
 ### Common conventions
 
@@ -127,19 +127,19 @@ The Spring Boot scaffold has no feature endpoints yet. This section is the propo
 
 | Method and path | Access | Request | Success | Common errors |
 | --- | --- | --- | --- | --- |
-| `POST /auth/register` | Public | `RegisterRequest` | `201` `UserProfileResponse` | `400`, `409` |
+| `POST /auth/register` | Public | `CreateUserRequest` | `201` `UserResponse` | `400`, `409` |
 | `POST /auth/login` | Public | `LoginRequest` | `200` `AuthResponse` | `400`, `401` |
 | `POST /auth/logout` | Bearer | — | `204` | `401` |
-| `GET /users/{userId}` | Public | — | `200` `UserProfileResponse` | `400`, `404` |
-| `PATCH /users/me` | Bearer | `UpdateProfileRequest` | `200` `UserProfileResponse` | `400`, `401` |
+| `GET /users/{userId}` | Public | — | `200` `UserResponse` | `400`, `404` |
+| `PATCH /users/me` | Bearer | `UpdateUserRequest` | `200` `UserResponse` | `400`, `401` |
 
 | DTO | JSON fields and rules |
 | --- | --- |
-| `RegisterRequest` | `username: string` (3–30 ASCII letters, digits, or underscores), `email: string` (valid address, up to 254 characters), `password: string` (8–64 characters), `displayName: string` (1–80 characters after trimming). Usernames and emails are unique, ignoring case. |
-| `LoginRequest` | `email: string`, `password: string`. An unknown email and an incorrect password return the same `401 INVALID_CREDENTIALS` response. |
-| `AuthResponse` | `accessToken: string`, `tokenType: string` (always `"Bearer"`), `expiresIn: integer` (seconds), `user: UserProfileResponse`. Logout invalidates the token used for the request. |
-| `UpdateProfileRequest` | Optional `displayName: string` (1–80 characters after trimming) and `bio: string \| null` (up to 160 characters). |
-| `UserProfileResponse` | `id: integer`, `username: string`, `displayName: string`, `bio: string \| null`, `createdAt: string`. Return only public profile fields. |
+| `CreateUserRequest` | `username: string` (3–30 ASCII letters, digits, or underscores), `email: string` (valid address, up to 254 characters), `password: string` (8–64 characters, with at least one non-whitespace character), `displayName: string` (1–80 characters after trimming). Usernames and email addresses are stored in lowercase and are unique. Email input is trimmed. Password whitespace is preserved. |
+| `LoginRequest` | `email: string` (valid address, up to 254 characters), `password: string` (non-blank, up to 64 characters). An unknown email and an incorrect password return the same `401 INVALID_CREDENTIALS` response. |
+| `AuthResponse` | `accessToken: string`, `tokenType: string` (always `"Bearer"`), `expiresIn: integer` (seconds), `user: UserResponse`. Each login issues a separate session. Logout invalidates the token used for the request. |
+| `UpdateUserRequest` | Optional `displayName: string` (1–80 characters after trimming) and `bio: string \| null` (up to 160 characters). |
+| `UserResponse` | `id: integer`, `username: string`, `displayName: string`, `bio: string \| null`, `createdAt: string`. Return only public profile fields. |
 
 **Registration example**
 
@@ -166,7 +166,13 @@ Expect `201 Created` with `Location: /api/v1/users/42` and this JSON body.
 }
 ```
 
-Send the same request again and expect `409 USER_ALREADY_EXISTS`. Submit malformed JSON or an invalid field and expect `400`. Once login is implemented, use the returned `accessToken` in Postman's Bearer Token authorization tab for protected requests.
+Send the same request again and expect `409 USER_ALREADY_EXISTS`. Submit malformed JSON or an invalid field and expect `400`.
+
+**Login and logout in Postman**
+
+1. Send `POST /api/v1/auth/login` with JSON containing the registration email and password. Expect `200 OK` with `accessToken`, `tokenType`, `expiresIn`, and `user`.
+2. Send `POST /api/v1/auth/logout` with the returned token in Postman's Bearer Token authorization tab. Leave the body empty. Expect `204 No Content`.
+3. Repeat logout with the same token and expect `401 UNAUTHENTICATED`.
 
 ### Phase 3 — Posts
 
@@ -347,6 +353,10 @@ The API listens on port 8080 by default. The application connects to `connect_db
 
 Run `./mvnw test` for the H2-backed suite. To run the suite against MySQL, point `CONNECT_TEST_DB_URL`, `CONNECT_TEST_DB_USERNAME`, and `CONNECT_TEST_DB_PASSWORD` at a dedicated empty test database.
 
+The access token lifetime defaults to 3600 seconds. Set `CONNECT_AUTH_TOKEN_TTL_SECONDS` to a value from 1 to 86400 to change it. Passwords use Argon2id and the database stores SHA-256 digests of bearer tokens. Logout revokes the presented session. Expired sessions are deleted periodically.
+
+Flyway creates the tables and Hibernate validates the schema on startup. Flyway can use separate migration credentials through `SPRING_FLYWAY_USER` and `SPRING_FLYWAY_PASSWORD`.
+
 ## 9. Important Development Principles
 
 - Build features incrementally.
@@ -363,4 +373,4 @@ Run `./mvnw test` for the H2-backed suite. To run the suite against MySQL, point
 
 ## 10. Current Status
 
-The Spring Boot project scaffold is in place. All feature endpoints in the API contract are planned. User registration is the first feature to implement.
+Registration, login, logout, public profiles, and profile updates are available.
