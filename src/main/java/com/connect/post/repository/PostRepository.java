@@ -21,6 +21,21 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     @EntityGraph(attributePaths = "author")
     Slice<Post> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
+    @EntityGraph(attributePaths = "author")
+    Slice<Post> findByAuthorIdOrderByCreatedAtDescIdDesc(long authorId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "author")
+    Slice<Post> findByContentContainingIgnoreCaseOrderByCreatedAtDescIdDesc(String content, Pageable pageable);
+
+    @EntityGraph(attributePaths = "author")
+    @Query("""
+            select post from Post post
+            where exists (select 1 from Follow follow
+                where follow.follower.id = :userId and follow.followed.id = post.author.id)
+            order by post.createdAt desc, post.id desc
+            """)
+    Slice<Post> findHomeFeed(long userId, Pageable pageable);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select post from Post post where post.id = :postId")
     Optional<Post> lockById(long postId);

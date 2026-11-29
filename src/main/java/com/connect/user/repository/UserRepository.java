@@ -2,6 +2,8 @@ package com.connect.user.repository;
 
 import java.util.Optional;
 
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -16,6 +18,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Looks up the account using its normalized email address. */
     Optional<User> findByEmail(String email);
+
+    Slice<User> findByUsernameContainingIgnoreCaseOrDisplayNameContainingIgnoreCaseOrderByUsernameAscIdAsc(
+            String username, String displayName, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from User user where user.id = :userId")
