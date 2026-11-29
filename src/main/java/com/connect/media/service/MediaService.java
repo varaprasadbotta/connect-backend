@@ -7,8 +7,10 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -25,18 +27,19 @@ import com.connect.user.repository.UserRepository;
 @Service
 public class MediaService {
 
-    private static final int MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-
     private final MediaRepository media;
     private final MediaContentRepository contents;
     private final UserRepository users;
     private final Clock clock;
+    private final long maxUploadBytes;
 
-    public MediaService(MediaRepository media, MediaContentRepository contents, UserRepository users, Clock clock) {
+    public MediaService(MediaRepository media, MediaContentRepository contents, UserRepository users, Clock clock,
+            @Value("${spring.servlet.multipart.max-file-size}") String maxFileSize) {
         this.media = media;
         this.contents = contents;
         this.users = users;
         this.clock = clock;
+        this.maxUploadBytes = DataSize.parse(maxFileSize).toBytes();
     }
 
     @Transactional
@@ -44,8 +47,8 @@ public class MediaService {
         if (file.isEmpty()) {
             throw new RequestValidationException("file", "Choose an image to upload.");
         }
-        if (file.getSize() > MAX_UPLOAD_BYTES) {
-            throw new MaxUploadSizeExceededException(MAX_UPLOAD_BYTES);
+        if (file.getSize() > maxUploadBytes) {
+            throw new MaxUploadSizeExceededException(maxUploadBytes);
         }
         byte[] data = file.getBytes();
         String contentType = ImageFormat.detect(data);

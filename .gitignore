@@ -34,3 +34,7 @@ build/
 
 .env
 .attach_pid*
+
+.vercel/
+.env.local
+.env.*.local

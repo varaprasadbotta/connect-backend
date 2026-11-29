@@ -358,6 +358,22 @@ The access token lifetime defaults to 3600 seconds. Set `CONNECT_AUTH_TOKEN_TTL_
 
 Flyway creates the tables and Hibernate validates the schema on startup. Flyway can use separate migration credentials through `SPRING_FLYWAY_USER` and `SPRING_FLYWAY_PASSWORD`.
 
+### Deploy on Vercel
+
+Use the repository root as the Vercel project root and select the Services framework preset. The Services configuration serves the Vite frontend at `/` and the Java 21 container at `/api/v1/` on the same domain. Flyway creates the schema in a dedicated hosted MySQL 8 database.
+
+Set these values in [Vercel project environment settings](https://vercel.com/docs/environment-variables) for each environment you deploy.
+
+| Variable | Value |
+| --- | --- |
+| `CONNECT_DB_URL` | Hosted JDBC URL such as `jdbc:mysql://db.example.com:3306/connect_db?sslMode=VERIFY_IDENTITY` |
+| `CONNECT_DB_USERNAME` | MySQL account for the application schema |
+| `CONNECT_DB_PASSWORD` | Password for that MySQL account |
+
+Use separate MySQL databases for production and preview when both environments are enabled. MySQL credentials stay in the Vercel project environment. The frontend uses the same-origin `/api/v1` base URL.
+
+The Vercel container uses a 4 MiB image limit to leave room for multipart overhead within the platform request limit. Local development uses 5 MiB. [Vercel Services guide](https://vercel.com/kb/guide/vercel-services) · [Vercel Functions limits](https://vercel.com/docs/functions/limitations)
+
 ## 9. Important Development Principles
 
 - Build features incrementally.

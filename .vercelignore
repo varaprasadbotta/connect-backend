@@ -1,0 +1,14 @@
+.git/
+.vercel/
+.agents/
+.aws/
+.codex/
+.postman/
+postman/
+target/
+node_modules/
+frontend/node_modules/
+frontend/dist/
+**/.env
+**/.env.*
+**/*.tsbuildinfo

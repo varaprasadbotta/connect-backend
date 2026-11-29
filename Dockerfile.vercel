@@ -1,0 +1,21 @@
+FROM eclipse-temurin:21-jdk-jammy AS build
+
+WORKDIR /build
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+COPY src/main/ src/main/
+RUN ./mvnw -B -Dmaven.test.skip=true package \
+    && cp target/connect-backend-*.jar /build/connect.jar
+
+FROM eclipse-temurin:21-jre-jammy
+
+WORKDIR /app
+COPY --from=build /build/connect.jar ./connect.jar
+ENV JAVA_TOOL_OPTIONS="-XX:TieredStopAtLevel=1 -XX:MaxRAMPercentage=65 -Djava.awt.headless=true" \
+    SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE=4 \
+    SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE=0 \
+    SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE=4MB \
+    SPRING_SERVLET_MULTIPART_MAX_REQUEST_SIZE=4300KB
+USER 10001:10001
+EXPOSE 80
+ENTRYPOINT ["sh", "-c", "exec java -jar /app/connect.jar --server.port=\"${PORT:-80}\""]
