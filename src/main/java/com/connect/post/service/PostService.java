@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.connect.common.exception.ForbiddenException;
 import com.connect.common.exception.ResourceNotFoundException;
 import com.connect.common.response.PageResponse;
+import com.connect.media.service.MediaService;
 import com.connect.post.dto.CreatePostRequest;
 import com.connect.post.dto.PostResponse;
 import com.connect.post.dto.UpdatePostRequest;
@@ -23,18 +24,20 @@ public class PostService {
 
     private final PostRepository posts;
     private final UserRepository users;
+    private final MediaService media;
     private final Clock clock;
 
-    public PostService(PostRepository posts, UserRepository users, Clock clock) {
+    public PostService(PostRepository posts, UserRepository users, MediaService media, Clock clock) {
         this.posts = posts;
         this.users = users;
+        this.media = media;
         this.clock = clock;
     }
 
     @Transactional
     public PostResponse create(long authorId, CreatePostRequest request) {
         Post post = new Post(users.getReferenceById(authorId), request.content(),
-                clock.instant().truncatedTo(ChronoUnit.MICROS));
+                clock.instant().truncatedTo(ChronoUnit.MICROS), media.attachments(authorId, request.mediaIds()));
         return PostResponse.from(posts.save(post));
     }
 

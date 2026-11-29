@@ -1,12 +1,15 @@
 package com.connect.common.exception;
 
 import java.util.List;
+import java.util.Objects;
 
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -17,6 +20,11 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 import com.connect.common.response.ErrorResponse;
 import com.connect.common.response.ErrorResponse.FieldError;
+import com.connect.media.service.UnsupportedUploadException;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamReadException;
+import tools.jackson.databind.DatabindException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
@@ -48,6 +56,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse("FORBIDDEN", exception.getMessage()));
     }
 
+    @ExceptionHandler(UnsupportedUploadException.class)
+    ResponseEntity<ErrorResponse> handleUnsupportedUpload(UnsupportedUploadException exception) {
+        return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+                .body(new ErrorResponse("UNSUPPORTED_MEDIA_TYPE", exception.getMessage()));
+    }
+
     /** Converts a missing resource into a stable API error. */
     @ExceptionHandler(ResourceNotFoundException.class)
     ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException exception) {
@@ -72,11 +86,32 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             return super.handleHandlerMethodValidationException(exception, headers, status, request);
         }
         List<FieldError> errors = exception.getParameterValidationResults().stream()
-                .flatMap(result -> result.getResolvableErrors().stream()
-                        .map(error -> new FieldError(result.getMethodParameter().getParameterName(),
-                                error.getDefaultMessage())))
+                .flatMap(result -> {
+                    if (result instanceof ParameterErrors parameterErrors && parameterErrors.hasFieldErrors()) {
+                        return parameterErrors.getFieldErrors().stream()
+                                .map(error -> new FieldError(error.getField(), error.getDefaultMessage()));
+                    }
+                    return result.getResolvableErrors().stream()
+                            .map(error -> new FieldError(result.getMethodParameter().getParameterName(),
+                                    error.getDefaultMessage()));
+                })
                 .toList();
         return handleExceptionInternal(exception, validationError(errors), headers, status, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException exception,
+            HttpHeaders headers, HttpStatusCode status, WebRequest request) {
+        if (!exception.contains(StreamReadException.class)
+                && exception.getCause() instanceof DatabindException mismatch) {
+            var field = mismatch.getPath().stream().map(JacksonException.Reference::getPropertyName)
+                    .filter(Objects::nonNull).findFirst();
+            if (field.isPresent()) {
+                var error = validationError(List.of(new FieldError(field.get(), "Value has an invalid type.")));
+                return handleExceptionInternal(exception, error, headers, status, request);
+            }
+        }
+        return super.handleHttpMessageNotReadable(exception, headers, status, request);
     }
 
     /** Treats a path or query value of the wrong type as a validation failure. */
@@ -97,6 +132,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         Object response = body instanceof ErrorResponse ? body : switch (status.value()) {
             case 400 -> new ErrorResponse("INVALID_REQUEST", "The request body is missing or invalid.");
             case 404 -> new ErrorResponse("NOT_FOUND", "Resource not found.");
+            case 413 -> new ErrorResponse("PAYLOAD_TOO_LARGE", "The upload exceeds the allowed size.");
             case 415 -> new ErrorResponse("UNSUPPORTED_MEDIA_TYPE", "The request content type is unsupported.");
             default -> new ErrorResponse("HTTP_" + status.value(), "The request could not be completed.");
         };

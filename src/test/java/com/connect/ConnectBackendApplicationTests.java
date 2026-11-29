@@ -111,7 +111,8 @@ class ConnectBackendApplicationTests {
         mvc.perform(post(AUTH + "/login").contentType(MediaType.APPLICATION_JSON)
                 .content(json.createObjectNode().put("email", "demo@example.com").put("password", 12345678).toString()))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"))
+                .andExpect(jsonPath("$.fieldErrors[0].field").value("password"));
         mvc.perform(post(AUTH + "/login").contentType(MediaType.TEXT_PLAIN).content("invalid"))
                 .andExpect(status().isUnsupportedMediaType())
                 .andExpect(jsonPath("$.code").value("UNSUPPORTED_MEDIA_TYPE"));

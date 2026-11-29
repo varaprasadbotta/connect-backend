@@ -111,7 +111,7 @@ Potential entities:
 
 ## 5. API Contract
 
-Registration, login, logout, and profile management are implemented. Phases 3–8 describe planned endpoints.
+Import [Connect.postman_collection.json](Connect.postman_collection.json) into Postman to try the routes below. Start with registration and login. Set the collection's target user ID to a second account for follows and blocks, and choose a local file for the image upload request.
 
 ### Common conventions
 
@@ -262,6 +262,7 @@ Blocking removes existing follows in both directions. While a block exists, eith
 | Method and path | Access | Request | Success |
 | --- | --- | --- | --- |
 | `POST /media` | Bearer | Multipart `file` (JPEG, PNG, or WebP, up to 5 MiB) | `201` `MediaResponse` |
+| `GET /media/{mediaId}` | Public | — | `200` Image bytes |
 | `GET /hashtags/{tag}/posts` | Public | Pagination query | `200` `Page<PostResponse>` |
 | `POST /posts/{postId}/reposts` | Bearer | — | `204` |
 | `DELETE /posts/{postId}/reposts` | Bearer | — | `204` |
@@ -273,7 +274,7 @@ Blocking removes existing follows in both directions. While a block exists, eith
 | `MediaResponse` | `id: integer`, `url: string`, `contentType: string`. |
 | `TrendingHashtagResponse` | `tag: string` (without `#`), `postCount: integer` (posts containing the tag in the last 24 hours). Order by count descending and tag ascending for ties. |
 
-When media support ships, add optional `mediaIds: integer[]` to `CreatePostRequest` and `media: MediaResponse[]` to `PostResponse`. Only the uploader can attach an image to a post. Posts without images return `media: []`. Pass the hashtag path parameter without the leading `#` and match tags case-insensitively. Reposts reference the original post, and the repost list is ordered by repost time descending, then by post ID descending. Repost operations return `204` on repeat requests when the requested state already exists and the post still exists.
+`CreatePostRequest` accepts optional `mediaIds: integer[]`. Upload the images first, then pass their IDs in the desired display order. Each ID can appear once per post, and only the uploader can attach the image. `PostResponse` includes `media: MediaResponse[]`, which is empty when the post has no images. The media URL is relative to the API origin and serves the image directly. Pass the hashtag path parameter without the leading `#` and match tags case-insensitively. Reposts reference the original post, and the repost list is ordered by repost time descending, then by post ID descending. Repost operations return `204` on repeat requests when the requested state already exists and the post still exists.
 
 ### Error responses
 
@@ -367,10 +368,23 @@ Flyway creates the tables and Hibernate validates the schema on startup. Flyway 
 - Validate user input.
 - Store passwords only as secure hashes, never as plain text.
 - Keep credentials out of Git.
-- Use database migrations when schema changes become frequent; we will introduce a migration tool before relying on manual schema changes.
+- Use Flyway migrations for schema changes.
 - Write tests for important business rules.
 - Prefer clear, maintainable code over unnecessary complexity.
 
 ## 10. Current Status
 
-Registration, login, logout, public profiles, and profile updates are available.
+All eight phases are implemented. The module branches build on one another in this order.
+
+| Phase | Branch |
+| --- | --- |
+| Foundation | `module/foundation` |
+| Users and authentication | `module/users-auth` |
+| Posts | `module/posts` |
+| Social connections | `module/social-connections` |
+| Post interactions | `module/post-interactions` |
+| Feed and discovery | `module/feed-discovery` |
+| Notifications and safety | `module/notifications-safety` |
+| Enhancements | `module/enhancements` |
+
+Check out `module/enhancements` for the complete backend. The integration suite covers the API, including authorization, concurrent interactions, image validation, and migration of existing hashtags. List queries fetch one page at a time and use indexes for the main relationship and chronological lookups. Post lists fetch media metadata in batches without reading image bytes.
