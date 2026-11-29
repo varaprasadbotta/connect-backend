@@ -1,0 +1,364 @@
+# Connect — Twitter-like Social Media Backend
+
+## 1. Project Overview
+
+**Connect** is a learning and development project for building a Twitter-like social media backend using Java, Spring Boot, and MySQL.
+
+The application will allow users to register, create posts, follow other users, interact with posts, and view a personalized feed.
+
+The purpose of this project is not only to build a working backend, but also to learn a repeatable backend engineering workflow:
+
+1. Understand the feature requirements.
+2. Design the API.
+3. Design or update the database schema.
+4. Implement the feature using a layered architecture.
+5. Validate inputs and handle errors.
+6. Test the API using Postman.
+7. Review and maintain the code.
+
+## 2. Technology Stack
+
+- Java 21
+- Spring Boot
+- Maven
+- Spring Web
+- Spring Data JPA
+- MySQL 8
+- Bean Validation
+- Spring Boot DevTools (development only)
+- JUnit and Spring Boot testing
+- Postman for API testing
+- Docker for running MySQL locally
+- Beekeeper Studio for database inspection
+
+We will introduce additional technologies only when a feature requires them.
+
+## 3. Core Features
+
+### Phase 1 — Foundation
+- Create the Spring Boot application
+- Configure MySQL
+- Establish a consistent project structure
+- Verify application startup and database connectivity
+
+### Phase 2 — Users and Authentication
+- User registration
+- User login and logout
+- Password hashing
+- User profile
+- Update profile
+- Basic authentication and authorization
+
+### Phase 3 — Posts
+- Create a post
+- View a post
+- Get posts with pagination
+- Update own post
+- Delete own post
+
+### Phase 4 — Social Connections
+- Follow a user
+- Unfollow a user
+- List followers
+- List following
+- Check follow status
+
+### Phase 5 — Post Interactions
+- Like and unlike a post
+- Comment on a post
+- Reply to a comment
+- Bookmark and remove bookmark
+
+### Phase 6 — Feed and Discovery
+- Home feed from followed users
+- User profile posts
+- Explore feed
+- Search users and posts
+
+### Phase 7 — Notifications and Safety
+- Notifications
+- Mark notifications as read
+- Block and unblock users
+- Report posts or users
+
+### Phase 8 — Enhancements
+- Image and media uploads
+- Hashtags
+- Reposts
+- Trending topics
+- Performance and security improvements
+
+## 4. Initial Database Entities
+
+We will not create every table at the beginning. Each table will be designed when we implement its related feature.
+
+Potential entities:
+
+- User
+- UserProfile (if a separate profile table is justified)
+- Post
+- Follow
+- Like
+- Comment
+- Bookmark
+- Notification
+- RefreshToken (if refresh-token authentication is implemented)
+- Media
+- Block
+- Report
+- Hashtag
+- PostHashtag
+
+## 5. Proposed API Contract
+
+The Spring Boot scaffold has no feature endpoints yet. This section is the proposed contract for the roadmap. Implement and test one phase at a time, then update this section to reflect the routes that actually ship.
+
+### Common conventions
+
+- The base path is `/api/v1`. All routes in the tables are relative to that path.
+- JSON request bodies use `Content-Type: application/json`. Tell Postman to send `Accept: application/json` for JSON responses. Media upload uses `multipart/form-data`.
+- Routes marked **Public** can be called without a token. Routes marked **Bearer** require `Authorization: Bearer <accessToken>`. The server gets the acting user from the token.
+- IDs are positive integers. Timestamps are ISO 8601 strings in UTC, such as `2026-11-29T08:00:00Z`.
+- List routes accept integer query parameters `page` (zero-based, default `0`) and `size` (default `20`, range `1–100`). The JSON response is `Page<T>` with `items: T[]`, `page: integer`, `size: integer`, and `hasNext: boolean`. An empty page has `items: []` and `hasNext: false`. Posts, comments, follows, bookmarks, and notifications are ordered by creation time descending, then by ID descending.
+- Routes with a `201 Created` response include a `Location` header when the created resource has its own GET route. A `204 No Content` response has an empty body. A dash in the request column means the client sends no body.
+- JSON fields are required unless marked optional. For PATCH requests, send at least one supported field. Omitted fields keep their existing values. Set `bio` to `null` to clear it.
+
+### Phase 2 — Users and Authentication
+
+| Method and path | Access | Request | Success | Common errors |
+| --- | --- | --- | --- | --- |
+| `POST /auth/register` | Public | `RegisterRequest` | `201` `UserProfileResponse` | `400`, `409` |
+| `POST /auth/login` | Public | `LoginRequest` | `200` `AuthResponse` | `400`, `401` |
+| `POST /auth/logout` | Bearer | — | `204` | `401` |
+| `GET /users/{userId}` | Public | — | `200` `UserProfileResponse` | `400`, `404` |
+| `PATCH /users/me` | Bearer | `UpdateProfileRequest` | `200` `UserProfileResponse` | `400`, `401` |
+
+| DTO | JSON fields and rules |
+| --- | --- |
+| `RegisterRequest` | `username: string` (3–30 ASCII letters, digits, or underscores), `email: string` (valid address, up to 254 characters), `password: string` (8–64 characters), `displayName: string` (1–80 characters after trimming). Usernames and emails are unique, ignoring case. |
+| `LoginRequest` | `email: string`, `password: string`. An unknown email and an incorrect password return the same `401 INVALID_CREDENTIALS` response. |
+| `AuthResponse` | `accessToken: string`, `tokenType: string` (always `"Bearer"`), `expiresIn: integer` (seconds), `user: UserProfileResponse`. Logout invalidates the token used for the request. |
+| `UpdateProfileRequest` | Optional `displayName: string` (1–80 characters after trimming) and `bio: string \| null` (up to 160 characters). |
+| `UserProfileResponse` | `id: integer`, `username: string`, `displayName: string`, `bio: string \| null`, `createdAt: string`. Return only public profile fields. |
+
+**Registration example**
+
+Send `POST /api/v1/auth/register` with a JSON body.
+
+```json
+{
+  "username": "asha_dev",
+  "email": "asha@example.com",
+  "password": "ExamplePass123!",
+  "displayName": "Asha"
+}
+```
+
+Expect `201 Created` with `Location: /api/v1/users/42` and this JSON body.
+
+```json
+{
+  "id": 42,
+  "username": "asha_dev",
+  "displayName": "Asha",
+  "bio": null,
+  "createdAt": "2026-11-29T08:00:00Z"
+}
+```
+
+Send the same request again and expect `409 USER_ALREADY_EXISTS`. Submit malformed JSON or an invalid field and expect `400`. Once login is implemented, use the returned `accessToken` in Postman's Bearer Token authorization tab for protected requests.
+
+### Phase 3 — Posts
+
+| Method and path | Access | Request | Success |
+| --- | --- | --- | --- |
+| `POST /posts` | Bearer | `CreatePostRequest` | `201` `PostResponse` |
+| `GET /posts/{postId}` | Public | — | `200` `PostResponse` |
+| `GET /posts` | Public | Pagination query | `200` `Page<PostResponse>` |
+| `PATCH /posts/{postId}` | Bearer | `UpdatePostRequest` | `200` `PostResponse` |
+| `DELETE /posts/{postId}` | Bearer | — | `204` |
+
+| DTO | JSON fields and rules |
+| --- | --- |
+| `CreatePostRequest` | `content: string` (1–280 characters after trimming). |
+| `UpdatePostRequest` | `content: string` with the same validation as creation. |
+| `PostResponse` | `id: integer`, `author: UserSummaryResponse`, `content: string`, `createdAt: string`, `updatedAt: string \| null` (`null` until the first edit). |
+| `UserSummaryResponse` | `id: integer`, `username: string`, `displayName: string`. |
+
+Only the author can update or delete a post. An authenticated user who tries to modify another user's post receives `403`. Requests for a missing post receive `404`.
+
+### Phase 4 — Social Connections
+
+| Method and path | Access | Request | Success |
+| --- | --- | --- | --- |
+| `POST /users/{userId}/follow` | Bearer | — | `204` |
+| `DELETE /users/{userId}/follow` | Bearer | — | `204` |
+| `GET /users/{userId}/followers` | Public | Pagination query | `200` `Page<UserSummaryResponse>` |
+| `GET /users/{userId}/following` | Public | Pagination query | `200` `Page<UserSummaryResponse>` |
+| `GET /users/{userId}/follow-status` | Bearer | — | `200` `FollowStatusResponse` |
+
+`FollowStatusResponse` has `following: boolean`, which indicates whether the caller follows the target user. Following yourself returns `400`. A missing target user returns `404`.
+
+### Phase 5 — Post Interactions
+
+| Method and path | Access | Request | Success |
+| --- | --- | --- | --- |
+| `POST /posts/{postId}/likes` | Bearer | — | `204` |
+| `DELETE /posts/{postId}/likes` | Bearer | — | `204` |
+| `POST /posts/{postId}/comments` | Bearer | `CreateCommentRequest` | `201` `CommentResponse` |
+| `GET /posts/{postId}/comments` | Public | Pagination query | `200` `Page<CommentResponse>` |
+| `POST /posts/{postId}/bookmarks` | Bearer | — | `204` |
+| `DELETE /posts/{postId}/bookmarks` | Bearer | — | `204` |
+| `GET /users/me/bookmarks` | Bearer | Pagination query | `200` `Page<PostResponse>` |
+
+| DTO | JSON fields and rules |
+| --- | --- |
+| `CreateCommentRequest` | `content: string` (1–280 characters after trimming), optional `parentCommentId: integer` for a reply. The parent must belong to the same post. A missing parent returns `404`. A parent on another post returns `400`. |
+| `CommentResponse` | `id: integer`, `postId: integer`, `author: UserSummaryResponse`, `content: string`, `parentCommentId: integer \| null`, `createdAt: string`. Top-level comments use `null` for `parentCommentId`. |
+
+The comments list returns a flat page of comments and replies. Follow, like, and bookmark operations return `204` on repeat requests when the requested state already exists and the target still exists.
+
+### Phase 6 — Feed and Discovery
+
+| Method and path | Access | Request | Success |
+| --- | --- | --- | --- |
+| `GET /feed/home` | Bearer | Pagination query | `200` `Page<PostResponse>` |
+| `GET /users/{userId}/posts` | Public | Pagination query | `200` `Page<PostResponse>` |
+| `GET /feed/explore` | Public | Pagination query | `200` `Page<PostResponse>` |
+| `GET /search/users` | Public | `q` and pagination query | `200` `Page<UserSummaryResponse>` |
+| `GET /search/posts` | Public | `q` and pagination query | `200` `Page<PostResponse>` |
+
+The home feed contains posts from followed users. Explore starts with recent public posts. Search requires a trimmed `q` string of 1–100 characters and uses case-insensitive substring matches against usernames or display names for users, and against content for posts. Order user results by username ascending, then by ID ascending. A missing or blank query returns `400`. A search with no matches returns an empty page.
+
+### Phase 7 — Notifications and Safety
+
+| Method and path | Access | Request | Success |
+| --- | --- | --- | --- |
+| `GET /notifications` | Bearer | Pagination query | `200` `Page<NotificationResponse>` |
+| `PATCH /notifications/{notificationId}` | Bearer | `MarkNotificationReadRequest` | `200` `NotificationResponse` |
+| `POST /users/{userId}/block` | Bearer | — | `204` |
+| `DELETE /users/{userId}/block` | Bearer | — | `204` |
+| `POST /reports` | Bearer | `CreateReportRequest` | `201` `ReportResponse` |
+
+| DTO | JSON fields and rules |
+| --- | --- |
+| `NotificationResponse` | `id: integer`, `type: "FOLLOW" \| "LIKE" \| "COMMENT" \| "REPLY"`, `actor: UserSummaryResponse`, `postId: integer \| null`, `createdAt: string`, `readAt: string \| null`. |
+| `MarkNotificationReadRequest` | `read: boolean` (must be `true`). Preserve the original `readAt` on repeat requests. |
+| `CreateReportRequest` | `targetType: "POST" \| "USER"`, `targetId: integer`, `reason: string` (1–500 characters after trimming). |
+| `ReportResponse` | `id: integer`, `status: string` (initially `"SUBMITTED"`), `createdAt: string`. |
+
+Users can only read and update their own notifications. A notification outside the caller's account returns `404`. Blocking yourself returns `400`. Repeated block and unblock requests return `204` when the requested state already exists and the target user still exists.
+
+Blocking removes existing follows in both directions. While a block exists, either account receives `403` when trying to follow the other account or like, comment on, or repost the other account's posts. The home feed omits posts from blocked accounts. Public profiles and posts remain publicly accessible. Unblocking lets users follow each other again.
+
+### Phase 8 — Enhancements
+
+| Method and path | Access | Request | Success |
+| --- | --- | --- | --- |
+| `POST /media` | Bearer | Multipart `file` (JPEG, PNG, or WebP, up to 5 MiB) | `201` `MediaResponse` |
+| `GET /hashtags/{tag}/posts` | Public | Pagination query | `200` `Page<PostResponse>` |
+| `POST /posts/{postId}/reposts` | Bearer | — | `204` |
+| `DELETE /posts/{postId}/reposts` | Bearer | — | `204` |
+| `GET /users/{userId}/reposts` | Public | Pagination query | `200` `Page<PostResponse>` |
+| `GET /trending/hashtags` | Public | Pagination query | `200` `Page<TrendingHashtagResponse>` |
+
+| DTO | JSON fields and rules |
+| --- | --- |
+| `MediaResponse` | `id: integer`, `url: string`, `contentType: string`. |
+| `TrendingHashtagResponse` | `tag: string` (without `#`), `postCount: integer` (posts containing the tag in the last 24 hours). Order by count descending and tag ascending for ties. |
+
+When media support ships, add optional `mediaIds: integer[]` to `CreatePostRequest` and `media: MediaResponse[]` to `PostResponse`. Only the uploader can attach an image to a post. Posts without images return `media: []`. Pass the hashtag path parameter without the leading `#` and match tags case-insensitively. Reposts reference the original post, and the repost list is ordered by repost time descending, then by post ID descending. Repost operations return `204` on repeat requests when the requested state already exists and the post still exists.
+
+### Error responses
+
+Use an `ErrorResponse` JSON body with `code: string`, `message: string`, and `fieldErrors: FieldError[]`. Each `FieldError` has `field: string` and `message: string`. Use an empty array for errors that do not apply to a specific field. Clients can branch on `code` and display `message` or the individual field errors.
+
+| HTTP status | Example code | When it applies |
+| --- | --- | --- |
+| `400 Bad Request` | `VALIDATION_FAILED` | A body field, path parameter, or query parameter is invalid. |
+| `400 Bad Request` | `INVALID_REQUEST` | The JSON is malformed or the request body is missing. |
+| `401 Unauthorized` | `UNAUTHENTICATED` | A protected route receives a missing, invalid, expired, or revoked token. |
+| `401 Unauthorized` | `INVALID_CREDENTIALS` | Login credentials do not match. |
+| `403 Forbidden` | `FORBIDDEN` | The caller lacks permission to perform the operation. |
+| `404 Not Found` | `NOT_FOUND` | The requested resource is missing or the caller cannot access a private notification. |
+| `409 Conflict` | `USER_ALREADY_EXISTS` | Registration uses an existing username or email. |
+| `413 Content Too Large` | `PAYLOAD_TOO_LARGE` | An uploaded file exceeds the upload size limit. |
+| `415 Unsupported Media Type` | `UNSUPPORTED_MEDIA_TYPE` | The request or uploaded file uses an unsupported media type. |
+
+For example, a registration request with an invalid email returns `400 Bad Request`.
+
+```json
+{
+  "code": "VALIDATION_FAILED",
+  "message": "One or more fields are invalid.",
+  "fieldErrors": [
+    {
+      "field": "email",
+      "message": "Enter a valid email address."
+    }
+  ]
+}
+```
+
+## 6. Application Architecture
+
+We will use a simple layered architecture:
+
+`Controller → Service → Repository → Database`
+
+Responsibilities:
+
+- **Controller:** Handles HTTP requests and responses.
+- **Service:** Contains business rules and application logic.
+- **Repository:** Handles database access through Spring Data JPA.
+- **Entity:** Represents persisted database data.
+- **DTO:** Defines API request and response structures.
+- **Configuration:** Holds application and infrastructure configuration.
+
+We will keep business logic out of controllers and avoid unnecessary abstractions.
+
+## 7. Development Workflow
+
+For every feature:
+
+1. Write down the requirement and expected behavior.
+2. Identify the data needed.
+3. Design the database changes.
+4. Design the endpoint, request, and response.
+5. Implement the entity and repository if needed.
+6. Implement the service.
+7. Implement the controller.
+8. Add validation and error handling.
+9. Test successful and failure scenarios in Postman.
+10. Update this README when the project roadmap or conventions change.
+
+## 8. Project Setup Checklist
+
+- [ ] Install/verify Java 21
+- [ ] Install/verify Git and Maven
+- [ ] Create the Spring Boot project
+- [ ] Create the project Git repository
+- [ ] Start MySQL using Docker
+- [ ] Create the `connect_db` database
+- [ ] Configure application properties
+- [ ] Verify the application starts
+- [ ] Verify database connectivity
+- [ ] Create the first feature: User Registration
+
+## 9. Important Development Principles
+
+- Build features incrementally.
+- Understand the design before writing code.
+- Do not create all database tables in advance.
+- Do not expose JPA entities directly from APIs.
+- Use DTOs for requests and responses.
+- Validate user input.
+- Store passwords only as secure hashes, never as plain text.
+- Keep credentials out of Git.
+- Use database migrations when schema changes become frequent; we will introduce a migration tool before relying on manual schema changes.
+- Write tests for important business rules.
+- Prefer clear, maintainable code over unnecessary complexity.
+
+## 10. Current Status
+
+The Spring Boot project scaffold is in place. All feature endpoints in the API contract are planned. User registration is the first feature to implement.
