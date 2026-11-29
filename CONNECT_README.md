@@ -332,18 +332,20 @@ For every feature:
 9. Test successful and failure scenarios in Postman.
 10. Update this README when the project roadmap or conventions change.
 
-## 8. Project Setup Checklist
+## 8. Local Setup
 
-- [ ] Install/verify Java 21
-- [ ] Install/verify Git and Maven
-- [ ] Create the Spring Boot project
-- [ ] Create the project Git repository
-- [ ] Start MySQL using Docker
-- [ ] Create the `connect_db` database
-- [ ] Configure application properties
-- [ ] Verify the application starts
-- [ ] Verify database connectivity
-- [ ] Create the first feature: User Registration
+Install Java 21 and Docker Compose. The Maven Wrapper provides the project's Maven version. Set the database passwords in your shell and use an available port if something is already listening on 3306.
+
+```bash
+export CONNECT_DB_PASSWORD='your-local-database-password'
+export CONNECT_DB_ROOT_PASSWORD='your-local-root-password'
+docker compose up -d --wait
+./mvnw spring-boot:run
+```
+
+The API listens on port 8080 by default. The application connects to `connect_db` as `connect` at `127.0.0.1:3306`. Set `CONNECT_DB_PORT` or override the JDBC URL with `CONNECT_DB_URL`. Use the same application username and password when connecting from Beekeeper Studio.
+
+Run `./mvnw test` for the H2-backed suite. To run the suite against MySQL, point `CONNECT_TEST_DB_URL`, `CONNECT_TEST_DB_USERNAME`, and `CONNECT_TEST_DB_PASSWORD` at a dedicated empty test database.
 
 ## 9. Important Development Principles
 
