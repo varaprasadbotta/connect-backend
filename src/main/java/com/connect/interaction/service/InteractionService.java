@@ -19,9 +19,12 @@ import com.connect.interaction.entity.PostLike;
 import com.connect.interaction.repository.BookmarkRepository;
 import com.connect.interaction.repository.CommentRepository;
 import com.connect.interaction.repository.PostLikeRepository;
+import com.connect.notification.entity.NotificationType;
+import com.connect.notification.service.NotificationService;
 import com.connect.post.dto.PostResponse;
 import com.connect.post.entity.Post;
 import com.connect.post.repository.PostRepository;
+import com.connect.safety.service.BlockService;
 import com.connect.user.repository.UserRepository;
 
 @Service
@@ -33,23 +36,32 @@ public class InteractionService {
     private final PostLikeRepository likes;
     private final BookmarkRepository bookmarks;
     private final CommentRepository comments;
+    private final BlockService blocks;
+    private final NotificationService notifications;
     private final Clock clock;
 
     public InteractionService(PostRepository posts, UserRepository users, PostLikeRepository likes,
-            BookmarkRepository bookmarks, CommentRepository comments, Clock clock) {
+            BookmarkRepository bookmarks, CommentRepository comments, BlockService blocks,
+            NotificationService notifications, Clock clock) {
         this.posts = posts;
         this.users = users;
         this.likes = likes;
         this.bookmarks = bookmarks;
         this.comments = comments;
+        this.blocks = blocks;
+        this.notifications = notifications;
         this.clock = clock;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void like(long userId, long postId) {
         Post post = lockPost(postId);
+        long authorId = post.getAuthor().getId();
+        users.lockAccounts(userId, authorId);
+        blocks.checkInteractionAllowed(userId, authorId);
         if (!likes.existsByUserIdAndPostId(userId, postId)) {
             likes.save(new PostLike(users.getReferenceById(userId), post, clock.instant()));
+            notifications.notifyUser(authorId, userId, NotificationType.LIKE, postId);
         }
     }
 
@@ -81,16 +93,25 @@ public class InteractionService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CommentResponse comment(long userId, long postId, CreateCommentRequest request) {
         Post post = lockPost(postId);
+        long authorId = post.getAuthor().getId();
+        long recipientId = authorId;
+        NotificationType type = NotificationType.COMMENT;
         if (request.parentCommentId() != null) {
             Comment parent = comments.findById(request.parentCommentId())
                     .orElseThrow(() -> new ResourceNotFoundException("Parent comment not found."));
             if (parent.getPost().getId() != postId) {
                 throw new RequestValidationException("parentCommentId", "Parent comment must belong to this post.");
             }
+            recipientId = parent.getAuthor().getId();
+            type = NotificationType.REPLY;
         }
+        users.lockAccounts(userId, authorId, recipientId);
+        blocks.checkInteractionAllowed(userId, authorId);
         Comment comment = new Comment(post, users.getReferenceById(userId), request.parentCommentId(),
                 request.content(), clock.instant().truncatedTo(ChronoUnit.MICROS));
-        return CommentResponse.from(comments.save(comment));
+        CommentResponse result = CommentResponse.from(comments.save(comment));
+        notifications.notifyUser(recipientId, userId, type, postId);
+        return result;
     }
 
     public PageResponse<CommentResponse> comments(long postId, Pageable pageable) {

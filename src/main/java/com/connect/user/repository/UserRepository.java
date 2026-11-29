@@ -1,5 +1,6 @@
 package com.connect.user.repository;
 
+import java.util.Arrays;
 import java.util.Optional;
 
 import org.springframework.data.domain.Pageable;
@@ -27,12 +28,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> lockById(long userId);
 
     /** Acquires account locks in ID order to serialize relationship changes. */
-    default void lockPair(long firstId, long secondId) {
-        lockById(Math.min(firstId, secondId))
-                .orElseThrow(() -> new ResourceNotFoundException("User not found."));
-        if (firstId != secondId) {
-            lockById(Math.max(firstId, secondId))
-                    .orElseThrow(() -> new ResourceNotFoundException("User not found."));
-        }
+    default void lockAccounts(long... userIds) {
+        Arrays.stream(userIds).sorted().distinct().forEach(userId -> lockById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found.")));
     }
 }

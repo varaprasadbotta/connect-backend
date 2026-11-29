@@ -32,6 +32,9 @@ public interface PostRepository extends JpaRepository<Post, Long> {
             select post from Post post
             where exists (select 1 from Follow follow
                 where follow.follower.id = :userId and follow.followed.id = post.author.id)
+            and not exists (select 1 from Block block
+                where (block.blocker.id = :userId and block.blocked.id = post.author.id)
+                   or (block.blocked.id = :userId and block.blocker.id = post.author.id))
             order by post.createdAt desc, post.id desc
             """)
     Slice<Post> findHomeFeed(long userId, Pageable pageable);

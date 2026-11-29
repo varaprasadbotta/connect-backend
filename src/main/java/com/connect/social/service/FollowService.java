@@ -10,6 +10,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.connect.common.exception.RequestValidationException;
 import com.connect.common.exception.ResourceNotFoundException;
 import com.connect.common.response.PageResponse;
+import com.connect.notification.entity.NotificationType;
+import com.connect.notification.service.NotificationService;
+import com.connect.safety.service.BlockService;
 import com.connect.social.dto.FollowStatusResponse;
 import com.connect.social.entity.Follow;
 import com.connect.social.repository.FollowRepository;
@@ -22,11 +25,16 @@ public class FollowService {
 
     private final FollowRepository follows;
     private final UserRepository users;
+    private final BlockService blocks;
+    private final NotificationService notifications;
     private final Clock clock;
 
-    public FollowService(FollowRepository follows, UserRepository users, Clock clock) {
+    public FollowService(FollowRepository follows, UserRepository users, BlockService blocks,
+            NotificationService notifications, Clock clock) {
         this.follows = follows;
         this.users = users;
+        this.blocks = blocks;
+        this.notifications = notifications;
         this.clock = clock;
     }
 
@@ -35,15 +43,17 @@ public class FollowService {
         if (actorId == targetId) {
             throw new RequestValidationException("userId", "You cannot follow your own account.");
         }
-        users.lockPair(actorId, targetId);
+        users.lockAccounts(actorId, targetId);
+        blocks.checkInteractionAllowed(actorId, targetId);
         if (!follows.existsByFollowerIdAndFollowedId(actorId, targetId)) {
             follows.save(new Follow(users.getReferenceById(actorId), users.getReferenceById(targetId), clock.instant()));
+            notifications.notifyUser(targetId, actorId, NotificationType.FOLLOW, null);
         }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void unfollow(long actorId, long targetId) {
-        users.lockPair(actorId, targetId);
+        users.lockAccounts(actorId, targetId);
         follows.remove(actorId, targetId);
     }
 
